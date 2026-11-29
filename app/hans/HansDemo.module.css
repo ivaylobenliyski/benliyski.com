@@ -101,3 +101,6 @@
 .qfActions{display:flex;justify-content:space-between;gap:8px}
 .qfActions .send{padding:8px 14px}
 .qfAdd{border:1px dashed var(--brand2);color:var(--brand2);background:#fff;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer}
+/* team pages: the site's global CSS resets link styles, so make links visible again */
+.team a:not(.btn){color:var(--brand2);text-decoration:underline;text-underline-offset:2px}
+.team a.btn{text-decoration:none;margin-bottom:8px}
