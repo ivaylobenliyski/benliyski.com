@@ -52,7 +52,7 @@ export default function RootLayout({
       <head>
         {/* No analytics on the password-protected Hans demo. */}
         <Script id="ga-skip-hans" strategy="beforeInteractive">{`
-          if (/^\/hans(\/|$)/.test(location.pathname)) window['ga-disable-G-3GLEN3FTPV'] = true;
+          var p = location.pathname; if (p === '/hans' || p.indexOf('/hans/') === 0) window['ga-disable-G-3GLEN3FTPV'] = true;
         `}</Script>
         <Script src="https://www.googletagmanager.com/gtag/js?id=G-3GLEN3FTPV" strategy="afterInteractive" />
         <Script id="google-analytics" strategy="afterInteractive">{`

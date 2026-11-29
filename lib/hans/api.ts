@@ -6,6 +6,7 @@ import { emptyUsage, hansTurn, type Usage } from "./agent";
 import { authorized } from "./auth";
 import { bookSlot, db, takenSlots } from "./db";
 import { OPENING, WIDGET_NOTICE } from "./generated";
+import { getSettings, openingFor, systemFor } from "./settings";
 import { sofiaToday } from "./slots";
 import { newState, outcome, type HansState } from "./state";
 
@@ -53,9 +54,10 @@ export async function start(req: Request) {
   if ((count ?? 0) >= DAILY_CHATS) return json({ error: "Демото достигна дневния лимит. Опитайте утре." }, 429);
   const id = randomBytes(6).toString("hex");
   const state = newState(sofiaToday());
-  const { error } = await g.sb.from("hans_chats").insert({ id, state, transcript: [{ role: "assistant", text: OPENING }], usage: emptyUsage() });
+  const opening = openingFor(await getSettings()); // the Tuning tab can change the opening message
+  const { error } = await g.sb.from("hans_chats").insert({ id, state, transcript: [{ role: "assistant", text: opening }], usage: emptyUsage() });
   if (error) return json({ error: "could not start chat" }, 500);
-  return json({ chat_id: id, reply: OPENING, notice: WIDGET_NOTICE, state: publicState(state) });
+  return json({ chat_id: id, reply: opening, notice: WIDGET_NOTICE, state: publicState(state) });
 }
 
 export async function message(req: Request) {
@@ -77,7 +79,9 @@ export async function message(req: Request) {
   let saveMessages = true;
   try {
     const env = { chatId: row.id, takenSlots, bookSlot: (a: Parameters<typeof bookSlot>[1]) => bookSlot(row.id, a) };
-    ({ reply, log } = await hansTurn(messages, state, text, env, usage));
+    const settings = await getSettings(); // live settings from the Tuning tab
+    const opening = row.transcript[0]?.role === "assistant" ? row.transcript[0].text : OPENING;
+    ({ reply, log } = await hansTurn(messages, state, text, env, usage, { effort: settings.effort, system: systemFor(settings, opening) }));
   } catch (e) {
     // API down etc.: keep the stored conversation as it was (a half-finished tool loop must not be saved)
     saveMessages = false;

@@ -1,0 +1,32 @@
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 18px;border-bottom:1px solid var(--line)}
+.tab{background:none;border:0;border-bottom:3px solid transparent;padding:8px 12px;font:600 15px/1.2 inherit;color:var(--muted);cursor:pointer}
+.tabOn{color:var(--brand);border-bottom-color:var(--brand)}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.card h3{margin:0 0 8px;font-size:17px;font-weight:700;color:var(--brand)}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;font-size:14px}
+.field span{font-weight:600}
+.field small{color:var(--muted);font-weight:400}
+.field textarea,.field input,.field select{font:inherit;font-size:14px;padding:8px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:#fff;width:100%}
+.field textarea{min-height:90px;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.primary{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:8px 14px;font:600 14px/1.2 inherit;cursor:pointer}
+.primary:disabled{opacity:.5;cursor:wait}
+.secondary{background:#fff;color:var(--brand);border:1px solid var(--brand);border-radius:8px;padding:7px 12px;font:600 13px/1.2 inherit;cursor:pointer}
+.small{font-size:12px;padding:4px 8px}
+.msgOk{color:var(--ok);font-size:14px}
+.msgErr{color:#9b1c1c;font-size:14px;white-space:pre-wrap}
+.pass{color:var(--ok);font-weight:700}
+.fail{color:#9b1c1c;font-weight:700}
+.pending{color:var(--muted)}
+.checks{margin:6px 0 0;padding-left:18px;font-size:13px}
+.checks li{margin:2px 0}
+.detail{color:var(--muted);font-size:12px;white-space:pre-wrap;display:block}
+.transcript{font-size:13px;margin-top:6px}
+.transcript p{margin:4px 0;white-space:pre-wrap}
+.kv{color:var(--muted);font-size:13px}
+.summary{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}
+.summary span{background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px}
+.status{font:inherit;font-size:13px;padding:3px 6px;border:1px solid var(--line);border-radius:6px}
+.flagBox{background:#fffaf0;border:1px solid #f1d9a6;border-radius:12px;padding:12px;margin:12px 0}
+.flagBox textarea{width:100%;min-height:60px;font:inherit;font-size:14px;padding:8px;border:1px solid var(--line);border-radius:8px;margin:6px 0}
+.diff{font-size:12px;white-space:pre-wrap;max-height:120px;overflow:auto;background:#f6f8fa;border-radius:6px;padding:6px;margin:2px 0}

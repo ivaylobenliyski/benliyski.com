@@ -43,3 +43,17 @@ npx tsx lib/hans/selftest.ts   # parity with the Python engine + checker, consen
 - `/hans/team/chats/<id>`: transcript per turn, with that turn's tool calls (input/output), blocked drafts plus checker problems and the corrected reply, tokens and cost, feedback, contact, quotes/e-mails/appointments/hand-offs and the raw model history.
 - `/api/hans/team/export?format=json|csv&<same filters>` or `?id=<chat>`: JSON gives full chat records; CSV gives one row per customer turn. Exports include contact data (fictional in the demo; retention is 2 years, see `supabase/hans_demo.sql`).
 - Everything is behind the Basic Auth in `proxy.ts`, re-checked in each page/route, `noindex` and `no-store`. Shared logic lives in `lib/hans/review.ts`.
+
+## Tuning tab (`/hans/team/tuning`)
+Run `supabase/hans_tuning.sql` once (after `hans_demo.sql`). Four parts:
+- **Live settings** (`hans_settings`): effort (low/medium/high), extra instructions (max 2,000 chars) and the opening
+  message (must disclose that Hans is an AI). Applied from the next message (cached ~15 s). The extra instructions go in a
+  second system block after the cached main prompt; they cannot loosen the rules, which are enforced in code + the checker.
+- **Flags** (`hans_flags`): "🚩 Flag for tuning" box on every conversation page; open/fixed/won't-fix list in the tab.
+- **Tests**: *Engine checks* (free, same as `npx tsx lib/hans/selftest.ts`) and 11 *live scenarios* with the real model
+  (`lib/hans/autotest/scenarios.ts`, ~$0.15 each), run in memory – nothing is written to the chats or the calendar. Expected
+  prices come from the price engine. Every run is saved (`hans_test_runs`).
+- **History** (`hans_settings_history`, `hans_test_runs`): every settings change with before/after, who and why, with
+  one-click Undo; past test runs with the settings they used.
+
+New rules, knowledge or tools still go through the University repo (`agents/hans/agent.md`, `knowledge/`) and `export_web.py`.
