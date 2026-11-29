@@ -8,6 +8,7 @@ import { db } from "@/lib/hans/db";
 import { blockCount, filterQuery, loadChat, parseFilters, PRICE, toolFailCount, turns, usd } from "@/lib/hans/review";
 import s from "../../../HansDemo.module.css";
 import r from "../../Review.module.css";
+import FlagBox from "./FlagBox";
 
 export const metadata: Metadata = { title: "Hans – conversation", robots: { index: false, follow: false }, referrer: "no-referrer" };
 export const dynamic = "force-dynamic";
@@ -30,6 +31,7 @@ export default async function Chat({ params, searchParams }: {
   const { opening, turns: list } = turns(c);
   const u = c.usage ?? {};
   const st = c.state;
+  const { data: flagRows } = await sb.from("hans_flags").select("id,note,status,turn,created_at").eq("chat_id", c.id).order("created_at", { ascending: false });
 
   return (
     <div className={s.root}>
@@ -45,6 +47,8 @@ export default async function Chat({ params, searchParams }: {
           {toolFailCount(c) > 0 && <span className={`${r.badge} ${r.bad}`}>{toolFailCount(c)} tool failures</span>}
           <span>Export: <a href={`/api/hans/team/export?id=${c.id}&format=json`}>JSON</a> · <a href={`/api/hans/team/export?id=${c.id}&format=csv`}>CSV</a></span>
         </div>
+
+        <FlagBox chatId={c.id} turns={list.length} initial={flagRows ?? []} />
 
         <div className={r.grid2}>
           <div className={r.box}>
