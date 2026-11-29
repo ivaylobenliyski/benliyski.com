@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import type { LatestResult } from "@/lib/hans/autotest/log";
 import type { TestResult } from "@/lib/hans/autotest/types";
 import type { HansSettings } from "@/lib/hans/settings";
 import { RoutesSection, ScenarioEditor, type Catalog, type CustomRow, type RouteRow } from "./Editors";
@@ -31,14 +32,22 @@ async function api(path: string, method: string, body?: unknown) {
 export default function TuningClient(props: {
   initialTab: string; settings: HansSettings; defaultOpening: string; limits: { extra: number; opening: number; note: number };
   history: HistoryRow[]; flags: Flag[]; runs: RunRow[]; scenarios: ScenarioInfo[];
-  routes: RouteRow[]; customs: CustomRow[]; catalog: Catalog;
+  routes: RouteRow[]; customs: CustomRow[]; catalog: Catalog; latest: LatestResult[];
 }) {
   const [tab, setTab] = useState<string>(TABS.some(([k]) => k === props.initialTab) ? props.initialTab : "settings");
   const [settings, setSettings] = useState(props.settings);
   const [history, setHistory] = useState(props.history);
   const [runs, setRuns] = useState(props.runs);
-  const [results, setResults] = useState<TestResult[]>([]);
-  const [shownRun, setShownRun] = useState<string>("");
+  const [results, setResults] = useState<TestResult[]>(props.latest.map((l) => l.result));
+  const [shownRun, setShownRun] = useState<string>(props.latest.length ? "Latest saved result of each test" : "");
+  const [meta, setMeta] = useState<Record<string, string>>(
+    Object.fromEntries(props.latest.map((l) => [l.result.id, `last run #${l.run_id} · ${when(l.at)}`])));
+  const viewRun = async (id: number) => {
+    const d = await api("tests", "POST", { action: "load", id });
+    setResults(d.run.results); setShownRun(`Saved run #${id} · ${when(d.run.created_at)}`);
+    setMeta(Object.fromEntries((d.run.results as TestResult[]).map((r) => [r.id, `run #${id} · ${when(d.run.created_at)}`])));
+    go("tests");
+  };
 
   const go = (k: string) => {
     setTab(k);
@@ -68,14 +77,12 @@ export default function TuningClient(props: {
       {tab === "flags" && <FlagsTab initial={props.flags} />}
       {tab === "tests" && (
         <TestsTab scenarios={props.scenarios} customsInitial={props.customs} catalog={props.catalog} results={results} setResults={setResults}
-          shownRun={shownRun} setShownRun={setShownRun} settings={settings} onSaved={reloadRuns} />
+          shownRun={shownRun} setShownRun={setShownRun} settings={settings} onSaved={reloadRuns}
+          meta={meta} setMeta={setMeta} runs={runs} onView={viewRun} />
       )}
       {tab === "history" && (
         <HistoryTab history={history} runs={runs} settings={settings} onRestored={reloadSettings}
-          onView={async (id) => {
-            const d = await api("tests", "POST", { action: "load", id });
-            setResults(d.run.results); setShownRun(`Saved run #${id} · ${when(d.run.created_at)}`); go("tests");
-          }} />
+          onView={viewRun} />
       )}
     </>
   );
@@ -204,9 +211,10 @@ function FlagRow({ f, onSave }: { f: Flag; onSave: (f: Flag, status: string, res
 }
 
 /* ------------------------------------------------------------------ tests */
-function TestsTab({ scenarios: builtIn, customsInitial, catalog, results, setResults, shownRun, setShownRun, settings, onSaved }: {
+function TestsTab({ scenarios: builtIn, customsInitial, catalog, results, setResults, shownRun, setShownRun, settings, onSaved, meta, setMeta, runs, onView }: {
   scenarios: ScenarioInfo[]; customsInitial: CustomRow[]; catalog: Catalog; results: TestResult[]; setResults: React.Dispatch<React.SetStateAction<TestResult[]>>;
   shownRun: string; setShownRun: (s: string) => void; settings: HansSettings; onSaved: () => Promise<void>;
+  meta: Record<string, string>; setMeta: React.Dispatch<React.SetStateAction<Record<string, string>>>; runs: RunRow[]; onView: (id: number) => Promise<void>;
 }) {
   const [running, setRunning] = useState<string>("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -224,7 +232,7 @@ function TestsTab({ scenarios: builtIn, customsInitial, catalog, results, setRes
     catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
   }
 
-  const upsert = (r: TestResult) => setResults((cur) => [...cur.filter((x) => x.id !== r.id), r]);
+  const upsert = (r: TestResult) => { setResults((cur) => [...cur.filter((x) => x.id !== r.id), r]); setMeta((m) => ({ ...m, [r.id]: "just now (this session)" })); };
 
   async function save(list: TestResult[]) {
     try {
@@ -239,6 +247,7 @@ function TestsTab({ scenarios: builtIn, customsInitial, catalog, results, setRes
     try {
       const d = await api("tests", "POST", { action: "engine" });
       setResults((cur) => [...cur.filter((x) => x.kind !== "engine"), ...d.results]);
+      setMeta((m) => ({ ...m, ...Object.fromEntries((d.results as TestResult[]).map((r) => [r.id, "just now (this session)"])) }));
       await save(d.results);
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
     setRunning("");
@@ -310,7 +319,7 @@ function TestsTab({ scenarios: builtIn, customsInitial, catalog, results, setRes
                     <b>{sc.title}</b>{" "}
                     {sc.custom && <span className={t.kv}>[custom{sc.custom.enabled ? "" : ", not in Run all"}]</span>}{" "}
                     {r ? <span className={r.pass ? t.pass : t.fail}>{r.pass ? "✓ pass" : "✗ fail"}</span> : <span className={t.pending}>not run</span>}
-                    <span className={t.detail}>Expected: {sc.goal}{r ? ` · ${(r.ms / 1000).toFixed(1)} s · $${(r.usd ?? 0).toFixed(3)}` : ""}</span>
+                    <span className={t.detail}>Expected: {sc.goal}{r ? ` · ${(r.ms / 1000).toFixed(1)} s · $${(r.usd ?? 0).toFixed(3)}` : ""}{meta[sc.id] ? ` · ${meta[sc.id]}` : ""}</span>
                   </div>
                   <div className={t.row}>
                     {sc.custom && <button type="button" className={`${t.secondary} ${t.small}`} disabled={!!running || !!editing} onClick={() => setEditing(sc.custom!)}>Edit</button>}
@@ -333,6 +342,8 @@ function TestsTab({ scenarios: builtIn, customsInitial, catalog, results, setRes
           </ul>
         </div>
       )}
+
+      <TestLog runs={runs} onView={onView} />
     </>
   );
 }
@@ -394,8 +405,17 @@ function HistoryTab({ history, runs, settings, onRestored, onView }: {
         )}
       </div>
 
+      <TestLog runs={runs} onView={onView} />
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ test log (Tests + History) */
+function TestLog({ runs, onView }: { runs: RunRow[]; onView: (id: number) => Promise<void> }) {
+  return (
       <div className={t.card}>
-        <h3>Test runs</h3>
+        <h3>Test log</h3>
+        <p className={t.kv}>Every run is saved with who ran it, when, the settings used, each check and the full conversations. View loads a run above; JSON downloads it for the audit trail.</p>
         {runs.length === 0 ? <p className={t.kv}>No saved runs yet.</p> : (
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
@@ -407,13 +427,12 @@ function HistoryTab({ history, runs, settings, onRestored, onView }: {
                   <td style={td}><span className={r.summary.failed ? t.fail : t.pass}>{r.summary.passed}/{r.summary.total}</span></td>
                   <td style={td}>${(r.summary.usd ?? 0).toFixed(3)}</td>
                   <td style={td}>effort {r.settings.effort ?? "?"} · extra {r.settings.extra_instructions ? `${r.settings.extra_instructions.length} chars` : "none"} · opening {r.settings.opening ? "custom" : "default"}</td>
-                  <td style={td}><button type="button" className={`${t.secondary} ${t.small}`} onClick={() => onView(r.id)}>View</button></td>
+                  <td style={td}><div className={t.row}><button type="button" className={`${t.secondary} ${t.small}`} onClick={() => onView(r.id)}>View</button><a className={t.kv} href={`/api/hans/team/tests?run=${r.id}`} download>JSON</a></div></td>
                 </tr>
               ))}</tbody>
             </table>
           </div>
         )}
       </div>
-    </>
   );
 }
