@@ -56,4 +56,12 @@ Run `supabase/hans_tuning.sql` once (after `hans_demo.sql`). Four parts:
 - **History** (`hans_settings_history`, `hans_test_runs`): every settings change with before/after, who and why, with
   one-click Undo; past test runs with the settings they used.
 
+**Routes** (Live settings, table `hans_routes`, SQL `supabase/hans_routes_tests.sql`): situation rules – name, *when*, and
+either "Hans answers following these instructions" or "hand off to a colleague". Enabled routes are added to the live-notes
+system block from the next message; every add/edit/switch/delete is logged in History.
+
+**Custom test scenarios** (Tests → "+ New test scenario", table `hans_test_scenarios`): title, goal, 1–6 customer messages
+and deterministic checks (quote = engine price for given windows, no quote, discount = / ≤ X%, hand-off, e-mail sent, appointment,
+reply contains / does not contain, language, max words, no tools). They run next to the built-in scenarios and in "Run all".
+
 New rules, knowledge or tools still go through the University repo (`agents/hans/agent.md`, `knowledge/`) and `export_web.py`.
