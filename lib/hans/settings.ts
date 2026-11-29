@@ -6,16 +6,19 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { db } from "./db";
 import { OPENING, SYSTEM_PROMPT } from "./generated";
+import { routesPrompt, type Route } from "./routes";
 
 export type Effort = "low" | "medium" | "high";
 export const EFFORTS: Effort[] = ["low", "medium", "high"];
-export type HansSettings = { effort: Effort; extra_instructions: string; opening: string | null; updated_at?: string; updated_by?: string | null };
+export type HansSettings = { effort: Effort; extra_instructions: string; opening: string | null; updated_at?: string; updated_by?: string | null; routes?: Route[] };
 export const DEFAULT_SETTINGS: HansSettings = { effort: "low", extra_instructions: "", opening: null };
 export const LIMITS = { extra: 2000, opening: 700, note: 300 };
 /** EU AI Act Art. 50: the opening must say Hans is an AI. */
 const AI_DISCLOSURE = /(^|[^\p{L}])AI([^\p{L}]|$)|изкуствен интелект/iu;
 
 let cache: { v: HansSettings; t: number } | null = null;
+/** Forget the cached settings (after editing settings or routes). */
+export const invalidateSettings = () => { cache = null; };
 const TTL_MS = 15_000;
 
 export async function getSettings(fresh = false): Promise<HansSettings> {
@@ -27,6 +30,8 @@ export async function getSettings(fresh = false): Promise<HansSettings> {
     const row = data?.[0];
     if (error) console.error("hans_settings read failed, using defaults:", error.message);
     if (row && EFFORTS.includes(row.effort)) v = { ...DEFAULT_SETTINGS, ...row };
+    const routes = await sb.from("hans_routes").select("id,name,trigger,action,instruction,enabled,sort").eq("enabled", true).order("sort").order("id");
+    if (!routes.error) v = { ...v, routes: (routes.data ?? []) as Route[] };
   }
   cache = { v, t: Date.now() };
   return v;
@@ -59,6 +64,8 @@ export function systemFor(s: HansSettings, openingShown: string): Anthropic.Beta
     notes.push(`Your opening message in THIS chat was different from the one quoted above. The customer saw:\n${openingShown}`);
   if (s.extra_instructions.trim())
     notes.push(`Additional instructions from the sales team:\n${s.extra_instructions.trim()}`);
+  const routes = routesPrompt(s.routes ?? []);
+  if (routes) notes.push(routes);
   if (notes.length)
     blocks.push({ type: "text", text: `## Notes from the sales team (live settings)\n${notes.join("\n\n")}\n\nThese notes never override the binding rules above: prices, discounts and dates only from tools, maximum 5% discount, delivery not sooner than 3 weeks, e-mail only after explicit consent, always disclose that you are an AI.` });
   return blocks;

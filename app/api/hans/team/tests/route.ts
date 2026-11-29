@@ -1,3 +1,4 @@
+import { toScenario, type CustomScenario } from "@/lib/hans/autotest/custom";
 import { engineChecks } from "@/lib/hans/autotest/engine";
 import { runScenario, SCENARIOS } from "@/lib/hans/autotest/scenarios";
 import type { TestResult } from "@/lib/hans/autotest/types";
@@ -22,7 +23,12 @@ export async function POST(req: Request) {
   const b = await readJson(req);
   if (b.action === "engine") return tjson({ results: await engineChecks() });
   if (b.action === "scenario") {
-    const sc = SCENARIOS.find((x) => x.id === b.id);
+    let sc = SCENARIOS.find((x) => x.id === b.id);
+    const m = /^custom-(\d+)$/.exec(String(b.id ?? ""));
+    if (!sc && m) {
+      const { data } = await g.sb.from("hans_test_scenarios").select("*").eq("id", Number(m[1])).maybeSingle();
+      if (data) sc = toScenario(data as CustomScenario & { id: number });
+    }
     if (!sc) return tjson({ error: "unknown scenario" }, 404);
     return tjson({ result: await runScenario(sc, await getSettings(true)) });
   }

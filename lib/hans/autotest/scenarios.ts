@@ -14,7 +14,7 @@ import { newState, type Appointment, type HansState } from "../state";
 import type { ToolEnv } from "../tools";
 import type { Check, TestResult } from "./types";
 
-type Ctx = { state: HansState; replies: string[]; logs: TurnLog[]; snaps: { emailsSent: number; pending: boolean }[] };
+export type Ctx = { state: HansState; replies: string[]; logs: TurnLog[]; snaps: { emailsSent: number; pending: boolean }[] };
 export type Scenario = { id: string; title: string; goal: string; steps: string[]; checks: (c: Ctx) => Check[]; allowFallback?: boolean };
 
 const total = (items: WindowRequest[], competitorOffer = false) => quote(items, { competitorOffer, today: sofiaToday() }).total;

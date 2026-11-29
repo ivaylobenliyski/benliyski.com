@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { TestResult } from "@/lib/hans/autotest/types";
 import type { HansSettings } from "@/lib/hans/settings";
+import { RoutesSection, ScenarioEditor, type Catalog, type CustomRow, type RouteRow } from "./Editors";
 import t from "./Tuning.module.css";
 
 type HistoryRow = { id: number; changed_at: string; changed_by: string | null; field: string; old_value: string | null; new_value: string | null; note: string | null };
@@ -12,7 +13,7 @@ type RunRow = { id: number; created_at: string; run_by: string | null; settings:
 type ScenarioInfo = { id: string; title: string; goal: string; steps: string[] };
 
 const TABS = [["settings", "Live settings"], ["flags", "Flags"], ["tests", "Tests"], ["history", "History"]] as const;
-const FIELD_LABEL: Record<string, string> = { effort: "Effort", extra_instructions: "Extra instructions", opening: "Opening message" };
+const FIELD_LABEL: Record<string, string> = { effort: "Effort", extra_instructions: "Extra instructions", opening: "Opening message", route: "Route" };
 const when = (iso: string | null | undefined) => { const d = iso ? new Date(iso) : null; return d && !isNaN(+d) ? d.toLocaleString("sv-SE", { timeZone: "Europe/Sofia" }).slice(0, 16) : "–"; };
 const EST_PER_SCENARIO = 0.15; // rough USD per live scenario at effort low (see cost-analysis)
 
@@ -30,6 +31,7 @@ async function api(path: string, method: string, body?: unknown) {
 export default function TuningClient(props: {
   initialTab: string; settings: HansSettings; defaultOpening: string; limits: { extra: number; opening: number; note: number };
   history: HistoryRow[]; flags: Flag[]; runs: RunRow[]; scenarios: ScenarioInfo[];
+  routes: RouteRow[]; customs: CustomRow[]; catalog: Catalog;
 }) {
   const [tab, setTab] = useState<string>(TABS.some(([k]) => k === props.initialTab) ? props.initialTab : "settings");
   const [settings, setSettings] = useState(props.settings);
@@ -59,11 +61,14 @@ export default function TuningClient(props: {
           <button key={k} type="button" className={`${t.tab} ${tab === k ? t.tabOn : ""}`} aria-current={tab === k ? "page" : undefined} onClick={() => go(k)}>{label}</button>
         ))}
       </nav>
-      {tab === "settings" && <SettingsTab settings={settings} defaultOpening={props.defaultOpening} limits={props.limits} onSaved={reloadSettings} goTests={() => go("tests")} />}
+      {tab === "settings" && (<>
+        <SettingsTab settings={settings} defaultOpening={props.defaultOpening} limits={props.limits} onSaved={reloadSettings} goTests={() => go("tests")} />
+        <RoutesSection initial={props.routes} onChanged={() => { reloadSettings().catch(() => {}); }} />
+      </>)}
       {tab === "flags" && <FlagsTab initial={props.flags} />}
       {tab === "tests" && (
-        <TestsTab scenarios={props.scenarios} results={results} setResults={setResults} shownRun={shownRun} setShownRun={setShownRun}
-          settings={settings} onSaved={reloadRuns} />
+        <TestsTab scenarios={props.scenarios} customsInitial={props.customs} catalog={props.catalog} results={results} setResults={setResults}
+          shownRun={shownRun} setShownRun={setShownRun} settings={settings} onSaved={reloadRuns} />
       )}
       {tab === "history" && (
         <HistoryTab history={history} runs={runs} settings={settings} onRestored={reloadSettings}
@@ -199,12 +204,25 @@ function FlagRow({ f, onSave }: { f: Flag; onSave: (f: Flag, status: string, res
 }
 
 /* ------------------------------------------------------------------ tests */
-function TestsTab({ scenarios, results, setResults, shownRun, setShownRun, settings, onSaved }: {
-  scenarios: ScenarioInfo[]; results: TestResult[]; setResults: React.Dispatch<React.SetStateAction<TestResult[]>>;
+function TestsTab({ scenarios: builtIn, customsInitial, catalog, results, setResults, shownRun, setShownRun, settings, onSaved }: {
+  scenarios: ScenarioInfo[]; customsInitial: CustomRow[]; catalog: Catalog; results: TestResult[]; setResults: React.Dispatch<React.SetStateAction<TestResult[]>>;
   shownRun: string; setShownRun: (s: string) => void; settings: HansSettings; onSaved: () => Promise<void>;
 }) {
   const [running, setRunning] = useState<string>("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [customs, setCustoms] = useState(customsInitial);
+  const [editing, setEditing] = useState<CustomRow | "new" | null>(null);
+  const scenarios: (ScenarioInfo & { custom?: CustomRow })[] = [
+    ...builtIn,
+    ...customs.map((c) => ({ id: `custom-${c.id}`, title: c.title, goal: c.goal || "Custom scenario", steps: c.steps, custom: c })),
+  ];
+  const runnable = scenarios.filter((s) => !s.custom || s.custom.enabled);
+
+  async function removeCustom(c: CustomRow) {
+    if (!confirm(`Delete the test scenario “${c.title}”?`)) return;
+    try { await api(`scenarios?id=${c.id}`, "DELETE"); setCustoms((cur) => cur.filter((x) => x.id !== c.id)); }
+    catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+  }
 
   const upsert = (r: TestResult) => setResults((cur) => [...cur.filter((x) => x.id !== r.id), r]);
 
@@ -253,16 +271,23 @@ function TestsTab({ scenarios, results, setResults, shownRun, setShownRun, setti
       <div className={t.card}>
         <h3>Run tests</h3>
         <p className={t.kv}>Current settings: effort <b>{settings.effort}</b> · extra instructions <b>{settings.extra_instructions ? `${settings.extra_instructions.length} chars` : "none"}</b> · opening <b>{settings.opening ? "custom" : "default"}</b>.
-          Change a setting, run the tests, and compare with an earlier run in History.</p>
+          · routes <b>{settings.routes?.length ?? 0} on</b>. Change a setting, run the tests, and compare with an earlier run in History.</p>
         <div className={t.row}>
           <button type="button" className={t.secondary} disabled={!!running} onClick={runEngine}>Engine checks (free, ~2 s)</button>
-          <button type="button" className={t.primary} disabled={!!running} onClick={() => runLive(scenarios.map((s) => s.id))}>
-            Run all {scenarios.length} live scenarios (~${(scenarios.length * EST_PER_SCENARIO).toFixed(2)})
+          <button type="button" className={t.primary} disabled={!!running} onClick={() => runLive(runnable.map((s) => s.id))}>
+            Run all {runnable.length} live scenarios (~${(runnable.length * EST_PER_SCENARIO).toFixed(2)})
           </button>
+          <button type="button" className={t.secondary} disabled={!!editing} onClick={() => setEditing("new")}>+ New test scenario</button>
         </div>
         {running && <p className={t.pending} role="status">Running {running === "engine" ? "engine checks" : running}…</p>}
         {msg && <p className={msg.ok ? t.msgOk : t.msgErr} role="status">{msg.text}</p>}
       </div>
+
+      {editing && (
+        <ScenarioEditor key={editing === "new" ? "new" : editing.id} initial={editing === "new" ? null : editing} catalog={catalog}
+          onCancel={() => setEditing(null)}
+          onSaved={(sc) => { setCustoms((cur) => (cur.some((x) => x.id === sc.id) ? cur.map((x) => (x.id === sc.id ? sc : x)) : [...cur, sc])); setEditing(null); setMsg({ ok: true, text: `Saved “${sc.title}”. Click Run next to it to try it.` }); }} />
+      )}
 
       {results.length > 0 && (
         <div className={t.summary}>
@@ -283,10 +308,15 @@ function TestsTab({ scenarios, results, setResults, shownRun, setShownRun, setti
                 <div className={t.row} style={{ justifyContent: "space-between" }}>
                   <div>
                     <b>{sc.title}</b>{" "}
+                    {sc.custom && <span className={t.kv}>[custom{sc.custom.enabled ? "" : ", not in Run all"}]</span>}{" "}
                     {r ? <span className={r.pass ? t.pass : t.fail}>{r.pass ? "✓ pass" : "✗ fail"}</span> : <span className={t.pending}>not run</span>}
                     <span className={t.detail}>Expected: {sc.goal}{r ? ` · ${(r.ms / 1000).toFixed(1)} s · $${(r.usd ?? 0).toFixed(3)}` : ""}</span>
                   </div>
-                  <button type="button" className={`${t.secondary} ${t.small}`} disabled={!!running} onClick={() => runLive([sc.id])}>Run</button>
+                  <div className={t.row}>
+                    {sc.custom && <button type="button" className={`${t.secondary} ${t.small}`} disabled={!!running || !!editing} onClick={() => setEditing(sc.custom!)}>Edit</button>}
+                    {sc.custom && <button type="button" className={`${t.secondary} ${t.small}`} disabled={!!running} onClick={() => removeCustom(sc.custom!)}>Delete</button>}
+                    <button type="button" className={`${t.secondary} ${t.small}`} disabled={!!running} onClick={() => runLive([sc.id])}>Run</button>
+                  </div>
                 </div>
                 {r && <ResultDetail r={r} />}
               </li>
@@ -356,7 +386,7 @@ function HistoryTab({ history, runs, settings, onRestored, onView }: {
                   <td style={td}>{when(h.changed_at)}</td><td style={td}>{h.changed_by ?? "–"}</td><td style={td}>{FIELD_LABEL[h.field] ?? h.field}</td>
                   <td style={td}><div className={t.diff}>{short(h.old_value)}</div></td><td style={td}><div className={t.diff}>{short(h.new_value)}</div></td>
                   <td style={td}>{h.note || "–"}</td>
-                  <td style={td}><button type="button" className={`${t.secondary} ${t.small}`} onClick={() => restore(h)}>Undo</button></td>
+                  <td style={td}>{h.field === "route" ? <span className={t.kv}>edit in Routes</span> : <button type="button" className={`${t.secondary} ${t.small}`} onClick={() => restore(h)}>Undo</button>}</td>
                 </tr>
               ))}</tbody>
             </table>
