@@ -13,7 +13,13 @@ export const maxDuration = 120;
 export async function GET(req: Request) {
   const g = teamGuard(req);
   if (g.error) return g.error;
-  const { data } = await g.sb.from("hans_test_runs").select("id,created_at,run_by,settings,summary").order("created_at", { ascending: false }).limit(20);
+  const runId = new URL(req.url).searchParams.get("run");
+  if (runId) { // download one saved run (audit)
+    const { data: run } = await g.sb.from("hans_test_runs").select("*").eq("id", Number(runId)).maybeSingle();
+    if (!run) return tjson({ error: "not found" }, 404);
+    return new Response(JSON.stringify(run, null, 2), { headers: { "Content-Type": "application/json; charset=utf-8", "Content-Disposition": `attachment; filename="hans-test-run-${run.id}.json"`, "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } });
+  }
+  const { data } = await g.sb.from("hans_test_runs").select("id,created_at,run_by,settings,summary").order("created_at", { ascending: false }).limit(100);
   return tjson({ scenarios: SCENARIOS.map(({ id, title, goal, steps }) => ({ id, title, goal, steps })), runs: data ?? [] });
 }
 

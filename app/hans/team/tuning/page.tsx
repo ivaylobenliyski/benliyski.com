@@ -6,6 +6,7 @@ import { authorized } from "@/lib/hans/auth";
 import { SCENARIOS } from "@/lib/hans/autotest/scenarios";
 import { db } from "@/lib/hans/db";
 import { CHECK_TYPES } from "@/lib/hans/autotest/custom";
+import { loadLatest } from "@/lib/hans/autotest/log";
 import { OPENING, PRICE_LIST } from "@/lib/hans/generated";
 import { getSettings, LIMITS } from "@/lib/hans/settings";
 import s from "../../HansDemo.module.css";
@@ -19,13 +20,14 @@ export default async function Tuning({ searchParams }: { searchParams: Promise<R
   const sb = db();
   if (!sb) return <div className={s.root}><div className={`${s.wrap} ${s.team}`}>Storage is not configured (SUPABASE_SERVICE_ROLE_KEY).</div></div>;
   const tab = String((await searchParams).tab ?? "settings");
-  const [settings, history, flags, runs, routes, customs] = await Promise.all([
+  const [settings, history, flags, runs, routes, customs, latest] = await Promise.all([
     getSettings(true),
     sb.from("hans_settings_history").select("*").order("changed_at", { ascending: false }).limit(50),
     sb.from("hans_flags").select("*").order("created_at", { ascending: false }).limit(200),
-    sb.from("hans_test_runs").select("id,created_at,run_by,settings,summary").order("created_at", { ascending: false }).limit(20),
+    sb.from("hans_test_runs").select("id,created_at,run_by,settings,summary").order("created_at", { ascending: false }).limit(100),
     sb.from("hans_routes").select("*").order("sort").order("id"),
     sb.from("hans_test_scenarios").select("*").order("id"),
+    loadLatest(sb).catch(() => []),
   ]);
   const missing = [history, flags, runs, routes, customs].some((r) => r.error?.code === "42P01" || /does not exist|schema cache/i.test(r.error?.message ?? ""));
 
@@ -45,6 +47,7 @@ export default async function Tuning({ searchParams }: { searchParams: Promise<R
           flags={flags.data ?? []}
           runs={runs.data ?? []}
           scenarios={SCENARIOS.map(({ id, title, goal, steps }) => ({ id, title, goal, steps }))}
+          latest={latest}
           routes={routes.data ?? []}
           customs={customs.data ?? []}
           catalog={{
