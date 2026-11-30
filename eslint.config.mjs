@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Remotion reels: a separate project with its own package.json.
+    "video/**",
   ]),
 ]);
 
